@@ -13,7 +13,7 @@ on traits; concrete types are wired in `core/hub.rs`.
 | Module | Pattern | Why |
 |---|---|---|
 | `fs-registry/core/hub.rs` (`HubCore`) | Facade | one entry for RPC layer and tests; `open_with` swaps the proposal strategy |
-| `core/registry.rs` (`ProgramRegistry`, `StoredRegistry`) | Strategy + Registry | register / manifest / programs / exclusive `ProgramLock` per program |
+| `core/registry.rs` (`ProgramRegistry`, `StoredRegistry`) | Strategy + Registry | register (refused under a name with a live session, `core/presence.rs`) / manifest / programs / exclusive `ProgramLock` per program |
 | `core/cursors.rs` (`CursorRepository`, `StoreCursors`), `core/state.rs` | Repository + Value object | per-program cursors persisted in `state.db`, interface independent of the store |
 | `core/presence.rs` (`Presence`, `LiveGuard`) | RAII / Guard | live-session count, uncounted on drop |
 | `core/activity.rs` (`ActivitySink`, `ActivitySource`) | Strategy (interface segregation) | push side and pull side are separate interfaces |

@@ -2,7 +2,8 @@
 //!
 //! Pattern: Strategy + Registry — `ProgramRegistry` is the interface the push/pull logic depends
 //! on; `StoredRegistry` keeps states in memory (one async mutex per program) and persists them
-//! through a `CursorRepository`. A manifest that reads a never-read type (`Relationship`) is refused.
+//! through a `CursorRepository`. A manifest that reads a never-read type (`Relationship`) is refused,
+//! and so is a registration under a name that has a live session.
 
 use std::collections::HashMap;
 use std::ops::{Deref, DerefMut};
@@ -47,7 +48,8 @@ impl DerefMut for ProgramLock {
 /// Registration and lookup of programs.
 #[async_trait]
 pub trait ProgramRegistry: Send + Sync {
-    /// A program announces itself; the guard counts the session as live.
+    /// A program announces itself; the guard holds its name while the session lives.
+    /// Refused while the name has a live session (the stored manifest stays as it is).
     async fn register(&self, manifest: Manifest) -> Result<LiveGuard>;
     /// Manifest of a registered program.
     async fn manifest(&self, program: &str) -> Result<Manifest>;
@@ -120,6 +122,12 @@ impl ProgramRegistry for StoredRegistry {
             )));
         }
         let name = manifest.program.clone();
+        // Before anything is stored: a live name is never replaced. A failure below drops the guard and frees the name.
+        let live = self.presence.enter(&name).ok_or_else(|| {
+            Error::Invalid(format!(
+                "the program {name} has a live session; a second registration under its name is refused"
+            ))
+        })?;
         let existing = self.programs.lock().unwrap().get(&name).cloned();
         if let Some(shared) = existing {
             let mut st = shared.lock().await;
@@ -142,7 +150,7 @@ impl ProgramRegistry for StoredRegistry {
                 .unwrap()
                 .insert(name.clone(), Arc::new(AsyncMutex::new(st)));
         }
-        Ok(self.presence.enter(&name))
+        Ok(live)
     }
 
     async fn manifest(&self, program: &str) -> Result<Manifest> {

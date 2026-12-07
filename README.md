@@ -12,6 +12,7 @@ Latest tag: `v0.0.1`.
 
 - A daemon on a local Unix socket that refuses a second hub and cleans up after itself.
 - Programs register with what they write and what they read; the hub keeps a pull position per program, which survives restarts.
+- A name has at most one live session: a second registration under the name of a running program is refused and changes nothing. Honest limit: the only proof of a caller is still "same system user", so while a program is NOT running, any process of that user can register under its name. This closes with the end of the hub (the modules serve their kinds themselves), not before.
 - Push, pull, acknowledge and live notification of changes; limits on message sizes.
 - Same-person proposals between contact cards of different programs (shared e-mail or phone).
 - A client library with a "hub absent" state, so a program just keeps working when no hub runs.

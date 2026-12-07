@@ -1,48 +1,45 @@
 //! Which programs have a live session.
 //!
-//! Pattern: RAII / Guard — `enter` counts a session, dropping the [`LiveGuard`] uncounts it.
+//! Pattern: RAII / Guard — `enter` takes the ONE session of a name, dropping the [`LiveGuard`] gives it back.
+//! A name has at most one live session: whoever comes second under a live name is refused, so a running
+//! program can never be replaced by another process that only says its name.
 
-use std::collections::HashMap;
+use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
-/// Live-session counts per program.
+/// The names that have a live session.
 #[derive(Default)]
 pub struct Presence {
-    live: Mutex<HashMap<String, usize>>,
+    live: Mutex<HashSet<String>>,
 }
 
-/// Decrements the live-session count of a program when the session ends.
+/// Frees the name of a program when its session ends.
 pub struct LiveGuard {
     presence: Arc<Presence>,
     program: String,
 }
 
 impl Presence {
-    /// Count one more session of `program`.
-    pub fn enter(self: &Arc<Self>, program: &str) -> LiveGuard {
-        *self
-            .live
+    /// Take the session of `program`; `None` while that name has a live session (check and take are one step).
+    pub fn enter(self: &Arc<Self>, program: &str) -> Option<LiveGuard> {
+        self.live
             .lock()
             .unwrap()
-            .entry(program.to_owned())
-            .or_default() += 1;
-        LiveGuard {
-            presence: self.clone(),
-            program: program.to_owned(),
-        }
+            .insert(program.to_owned())
+            .then(|| LiveGuard {
+                presence: self.clone(),
+                program: program.to_owned(),
+            })
     }
 
-    /// Does `program` have at least one live session?
+    /// Does `program` have a live session?
     pub fn is_live(&self, program: &str) -> bool {
-        self.live.lock().unwrap().get(program).copied().unwrap_or(0) > 0
+        self.live.lock().unwrap().contains(program)
     }
 }
 
 impl Drop for LiveGuard {
     fn drop(&mut self) {
-        let mut live = self.presence.live.lock().unwrap();
-        if let Some(n) = live.get_mut(&self.program) {
-            *n = n.saturating_sub(1);
-        }
+        self.presence.live.lock().unwrap().remove(&self.program);
     }
 }
